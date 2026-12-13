@@ -2205,11 +2205,35 @@ alignMoveCharWaypoints = function(char, hrp_, hum, waypoints, speed, keepGrounde
                             nextPos = curPos
                         end
                     elseif not keepGrounded and rawGoal.Y < curPos.Y - 4 then
-                        local slideFlat = Vector3.new(seg.X, 0, seg.Z) - Vector3.new(wallHit.Normal.X, 0, wallHit.Normal.Z) * Vector3.new(seg.X, 0, seg.Z):Dot(Vector3.new(wallHit.Normal.X, 0, wallHit.Normal.Z))
-                        nextPos = curPos + slideFlat
+                        local nFlat = Vector3.new(wallHit.Normal.X, 0, wallHit.Normal.Z)
+                        local slideFlat = Vector3.new(seg.X, 0, seg.Z) - nFlat * Vector3.new(seg.X, 0, seg.Z):Dot(nFlat)
+                        local pushOut = Vector3.zero
+                        if nFlat.Magnitude > 0.1 then
+                            local nU = nFlat.Unit
+                            local distWall = (curPos - wallHit.Position):Dot(nU)
+                            if distWall < 3.2 then
+                                local candPush = nU * math.min(2.2, 3.2 - distWall)
+                                if not sweepBoxHit(curPos, curPos + candPush, 2.4, 3.8, rp, 0.2) then
+                                    pushOut = candPush
+                                end
+                            end
+                        end
+                        nextPos = curPos + slideFlat + pushOut
                     elseif hasWideHeadroom(curPos, 5.5) and curPos.Y < rawGoal.Y + 12 and not keepGrounded then
                         climbIgnoreGroundUntil = nowLoop + 0.4
-                        nextPos = curPos + Vector3.new(0, math.min(3.5, moveSpeed * dt), 0)
+                        local pushOut = Vector3.zero
+                        local nFlat = Vector3.new(wallHit.Normal.X, 0, wallHit.Normal.Z)
+                        if nFlat.Magnitude > 0.1 then
+                            local nU = nFlat.Unit
+                            local distWall = (curPos - wallHit.Position):Dot(nU)
+                            if distWall < 3.2 then
+                                local candPush = nU * math.min(2.2, 3.2 - distWall)
+                                if not sweepBoxHit(curPos, curPos + candPush, 2.4, 3.8, rp, 0.2) then
+                                    pushOut = candPush
+                                end
+                            end
+                        end
+                        nextPos = curPos + Vector3.new(0, math.min(3.5, moveSpeed * dt), 0) + pushOut
                     else
                         local slide = seg - wallHit.Normal * seg:Dot(wallHit.Normal)
                         if not sweepBoxHit(curPos, curPos + slide, 2.6, 4.2, rp, 0.2) then
@@ -3449,13 +3473,20 @@ local function goToDealerSpot(dealerPos)
         if not (humW and humW.SeatPart) then
             ensureSeatedInCar(10)
         end
-        while State.Running and State.Enabled and isDealerPoliceBlocked() do
+        local rEscape = getRoot()
+        if rEscape and (rEscape.Position - WANTED_WAIT_POS).Magnitude > 42 then
+            setPhase("Wanted + Police -> Escaping to safe spot...")
+            flyVehicleTo(WANTED_WAIT_POS, 0)
+        end
+        while State.Running and State.Enabled and isPlayerWanted() and isPoliceNearPos(dealerPos) do
             if isHealthLow() then
                 setPhase(string.format("Low HP (<= %d) -> Returning to car...", State.MinHealth))
                 return false
             end
-            setPhase("Wanted + Police at Dealer -> Waiting...")
-            task.wait(0.6)
+            local rem = getWantedSecondsRemaining()
+            local timeStr = rem and formatWantedTime(rem) or "waiting"
+            State.Phase = string.format("Wanted (%s) + Police at Dealer -> Waiting safely...", timeStr)
+            task.wait(0.5)
         end
         return State.Running and State.Enabled and not isHealthLow()
     end
@@ -4450,7 +4481,7 @@ local function prepareSafeHop()
             else
                 setPhase(string.format("Not at spot -> Retry %d...", tries))
             end
-            local okFly = flyVehicleTo(targetPos)
+            local okFly = flyVehicleTo(targetPos, isPoliceThreatActive() and 0 or nil)
             task.wait(0.25)
             if okFly and isAtTargetSpot(targetPos, 35) then
                 return "ok"
@@ -4719,12 +4750,14 @@ local function robCustomRoofRouteAtm(atmEntry, cfg)
         if isHealthLow() then
             setPhase(string.format("Low HP (<= %d) -> Returning to car!", State.MinHealth))
             leaveToRoof()
+            if Remotes.bomb then pcall(function() Remotes.bomb:FireServer() end) end
             return anyGotCash
         end
         if isPoliceThreatActive(atmPos) then
             setPhase(string.format("Police detected! Returning to car..."))
             State.SkippedAtms[atm] = os.clock() + 60
             leaveToRoof()
+            if Remotes.bomb then pcall(function() Remotes.bomb:FireServer() end) end
             return anyGotCash
         end
 
@@ -4896,7 +4929,7 @@ local function robOneAtm(atmEntry)
         return false
     end
 
-    if isPoliceThreatActive(atmPos) then
+    if isPoliceNearPos(atmPos) then
         setPhase("Police near ATM -> Next ATM")
         State.SkippedAtms[atm] = os.clock() + 60
         return false
@@ -4905,7 +4938,7 @@ local function robOneAtm(atmEntry)
     local parkPos, frontPos, safePos = computeAtmParkAndStandSpots(atmPos, atmCF)
 
     setPhase("Flying to ATM (safe park)...")
-    if not flyVehicleTo(parkPos) then
+    if not flyVehicleTo(parkPos, isPoliceThreatActive() and 0 or nil) then
         markAtmFailed(atm)
         return false
     end
@@ -5071,12 +5104,14 @@ local function robOneAtm(atmEntry)
         setPhase(string.format("Low HP (<= %d) -> Returning to car!", State.MinHealth))
         State.SkippedAtms[atm] = os.clock() + 60
         returnToCarSameWay(15)
+        if Remotes.bomb then pcall(function() Remotes.bomb:FireServer() end) end
         return false
     end
     if isPoliceThreatActive(atmPos) then
         setPhase("Police detected! Returning to car...")
         State.SkippedAtms[atm] = os.clock() + 60
         returnToCarSameWay(15)
+        if Remotes.bomb then pcall(function() Remotes.bomb:FireServer() end) end
         return false
     end
 
@@ -5201,6 +5236,17 @@ local function mainLoopStep()
         end
 
         local greenAtms, greenCnt, redCnt, unknownCount, unknownList = scanAtms()
+        if State.SkipPoliceNear and #greenAtms > 0 then
+            local safeAtms = {}
+            for _, entry in ipairs(greenAtms) do
+                if isPoliceNearPos(entry.pos) then
+                    State.SkippedAtms[entry.inst] = os.clock() + 60
+                else
+                    table.insert(safeAtms, entry)
+                end
+            end
+            greenAtms = safeAtms
+        end
         local policeHere = isPoliceThreatActive()
         if #greenAtms == 0 and not policeHere then
             if unknownCount and unknownCount > 0 and unknownList and #unknownList > 0 then
@@ -5249,6 +5295,10 @@ local function mainLoopStep()
             end
         end
 
+        if #greenAtms > 0 and isPoliceThreatActive() then
+            setPhase("Police detected! Escaping to next ATM...")
+            State.PoliceEscapeNow = true
+        end
         local robOk = robOneAtm(greenAtms[1])
         if not robOk and isPoliceThreatActive() then
             State.PoliceEscapeNow = true
