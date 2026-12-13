@@ -860,6 +860,7 @@ local function ensureSeatedInCar(timeoutSec)
         State.EscapingToCar = prevEscaping
         return res
     end
+    local triedEntering = false
     local deadline = os.clock() + math.max(timeoutSec or 22, 22)
     while State.Running and State.Enabled and os.clock() < deadline do
         local hum = getHumanoid()
@@ -881,6 +882,19 @@ local function ensureSeatedInCar(timeoutSec)
             continue
         end
         if hum.SeatPart == ds and ds.Occupant == hum then
+            if triedEntering then
+                pcall(function()
+                    if veh:GetAttribute("ParkingBrake") ~= true then
+                        veh:SetAttribute("ParkingBrake", true)
+                    end
+                end)
+                killVehVelocity(veh)
+                local tSitEnd = os.clock() + 1.0
+                while State.Running and State.Enabled and os.clock() < tSitEnd do
+                    killVehVelocity(veh)
+                    task.wait(0.05)
+                end
+            end
             getVehicleFlySpeed(veh)
             return finishSeat(veh)
         end
@@ -940,6 +954,7 @@ local function ensureSeatedInCar(timeoutSec)
                 Remotes.lock:FireServer()
             end
         end)
+        triedEntering = true
         pcall(function() ds.Disabled = false end)
         local dsCode = InteractCodes.driveSeat or "NJ5"
         if not Remotes.rob and (os.clock() - lastRemoteScanAt) >= 8 then
