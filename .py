@@ -31,7 +31,7 @@ local State = {
     AutoServerHop = true,
     AutoExecute = true,
     MatchCarSpeed = true,
-    CustomFlySpeed = 165,
+    CustomFlySpeed = 160,
     AntiCrashDamage = true,
     ApplyAntiCrashUI = nil,
     ParkDistance = 26,
@@ -78,7 +78,7 @@ local function loadSavedConfig()
     if type(data.AutoServerHop) == "boolean" then State.AutoServerHop = data.AutoServerHop end
     if type(data.AntiCrashDamage) == "boolean" then State.AntiCrashDamage = data.AntiCrashDamage end
     if type(data.MatchCarSpeed) == "boolean" then State.MatchCarSpeed = data.MatchCarSpeed end
-    if type(data.CustomFlySpeed) == "number" then State.CustomFlySpeed = math.clamp(data.CustomFlySpeed, 60, 260) end
+    if type(data.CustomFlySpeed) == "number" then State.CustomFlySpeed = math.clamp(data.CustomFlySpeed, 60, 160) end
     if type(data.SkipPoliceNear) == "boolean" then State.SkipPoliceNear = data.SkipPoliceNear end
     if type(data.PoliceRange) == "number" then State.PoliceRange = math.clamp(data.PoliceRange, 30, 140) end
     if type(data.HealthDetector) == "boolean" then State.HealthDetector = data.HealthDetector end
@@ -805,12 +805,12 @@ local function getVehicleFlySpeed(veh)
     if State.MatchCarSpeed then
         local maxSpd, cfgName = getVehicleMaxSpeed(veh)
         if maxSpd then
-            local spd = math.max(35, math.floor(maxSpd - 5))
+            local spd = math.clamp(math.floor(maxSpd - 5), 35, 160)
             State.CarStatus = string.format("%s (max %d -> %d)", tostring(cfgName or "Car"), math.floor(maxSpd), spd)
             return spd
         end
     end
-    local spd = math.max(35, State.CustomFlySpeed)
+    local spd = math.clamp(State.CustomFlySpeed, 35, 160)
     State.CarStatus = string.format("Custom speed (%d)", spd)
     return spd
 end
@@ -1087,7 +1087,7 @@ local function groundTap(veh, skyPos, rot, guardRp, velCap)
         return false
     end
 
-    local cap = math.min(velCap or 165, 165)
+    local cap = math.min(velCap or 160, 160)
     local okDown = tweenVehicleSync(veh, CFrame.new(landPos) * rot, 0.28, cap, rp)
     if not okDown then
         return false
@@ -1120,7 +1120,7 @@ local function flyVehicleTo(targetPos, settleSec)
     end
 
     local tpSpeed = getVehicleFlySpeed(veh)
-    local velCap = State.MatchCarSpeed and tpSpeed or math.max(tpSpeed, 220)
+    local velCap = math.min(tpSpeed, 160)
     if veh.PrimaryPart.CFrame.UpVector.Y < 0.5 then
         killVehVelocity(veh)
         local lvU = veh.PrimaryPart.CFrame.LookVector
@@ -5312,7 +5312,7 @@ SettingsTab:AddToggle({
 SettingsTab:AddSlider({
     Name = "Custom Fly Speed",
     Min = 60,
-    Max = 260,
+    Max = 160,
     Default = State.CustomFlySpeed,
     Increment = 5,
     ValueName = "spd",
