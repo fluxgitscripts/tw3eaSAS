@@ -1046,7 +1046,8 @@ local function tweenVehicleSync(veh, targetCF, duration, velCap, guardRp)
     local startT = os.clock()
     local prevPos = startCF.Position
     local prevT = startT
-    local dur = math.max(0.06, duration)
+    local prevVel = Vector3.zero
+    local dur = math.max(0.10, duration)
     while State.Running and State.Enabled do
         if not veh.Parent or not veh.PrimaryPart then return false, "invalid" end
         local hum = getHumanoid()
@@ -1057,7 +1058,8 @@ local function tweenVehicleSync(veh, targetCF, duration, velCap, guardRp)
         end
         local now = os.clock()
         local alpha = math.clamp((now - startT) / dur, 0, 1)
-        local nextCF = startCF:Lerp(targetCF, alpha)
+        local smoothAlpha = alpha * alpha * (3 - 2 * alpha)
+        local nextCF = startCF:Lerp(targetCF, smoothAlpha)
         if guardRp then
             local dy = nextCF.Position.Y - prevPos.Y
             local isDescending = dy < -0.15
@@ -1072,13 +1074,18 @@ local function tweenVehicleSync(veh, targetCF, duration, velCap, guardRp)
                 return false, "blocked"
             end
         end
-        local dt = math.max(now - prevT, 1 / 240)
-        local vel = (nextCF.Position - prevPos) / dt
+        local dt = math.max(now - prevT, 1 / 60)
+        local rawVel = (nextCF.Position - prevPos) / dt
+        if rawVel.Magnitude > velCap then
+            rawVel = rawVel.Unit * velCap
+        end
+        local vel = prevVel:Lerp(rawVel, 0.45)
         if vel.Magnitude > velCap then
             vel = vel.Unit * velCap
         end
         pivotVehicle(veh, nextCF)
         setVehFlyVelocity(veh, vel)
+        prevVel = vel
         pcall(setVehBeingTowed, veh, true)
         pcall(setVehParkingBrake, veh, true)
         lastSafeCF = nextCF
@@ -1186,7 +1193,7 @@ local function flyVehicleTo(targetPos, settleSec)
     local horizDist = Vector2.new(targetPos.X - startPos.X, targetPos.Z - startPos.Z).Magnitude
 
     local function segDur(dist, minD)
-        return math.max(minD or 0.14, dist / tpSpeed)
+        return math.max(minD or 0.22, dist / tpSpeed)
     end
 
     local function restoreAntiCrash()
@@ -4635,10 +4642,8 @@ local function robCustomRoofRouteAtm(atmEntry, cfg)
         moveAlongWaypointsExact(cfg.leaveFromDoorWps, true, 34)
         local vehTop = getOwnVehicle()
         local dsTop = vehTop and vehTop:FindFirstChild("DriveSeat")
-        if dsTop and math.abs(dsTop.Position.Y - cfg.roofParkPos.Y) <= 10 and (dsTop.Position - cfg.roofEdgePos).Magnitude <= 65 then
+        if dsTop and dsTop.Position.Y >= (cfg.roofEdgePos.Y - 12) then
             moveAlongWaypointsExact({ cfg.roofEdgePos }, false, 36)
-        else
-            moveAlongWaypointsExact({ cfg.roofEdgePos, cfg.roofParkPos }, false, 36)
         end
         State.EscapingToCar = false
         setPhase("Locating car -> Sitting in DriveSeat...")
@@ -4656,10 +4661,8 @@ local function robCustomRoofRouteAtm(atmEntry, cfg)
         moveAlongWaypointsExact(cfg.leaveFromDoorWps, true, 34)
         local vehTop = getOwnVehicle()
         local dsTop = vehTop and vehTop:FindFirstChild("DriveSeat")
-        if dsTop and math.abs(dsTop.Position.Y - cfg.roofParkPos.Y) <= 10 and (dsTop.Position - cfg.roofEdgePos).Magnitude <= 65 then
+        if dsTop and dsTop.Position.Y >= (cfg.roofEdgePos.Y - 12) then
             moveAlongWaypointsExact({ cfg.roofEdgePos }, false, 36)
-        else
-            moveAlongWaypointsExact({ cfg.roofEdgePos, cfg.roofParkPos }, false, 36)
         end
         State.EscapingToCar = false
         setPhase("Locating car -> Sitting in DriveSeat...")
@@ -4828,22 +4831,35 @@ local function robCustomRoofRouteAtm(atmEntry, cfg)
         end
 
         local nextBankAtm = nil
-        if cfg.label == "Bank" and hasInventoryItem("Bomb") then
+        if cfg.label == "Bank" and not isPoliceThreatActive(atmPos) then
             local remAtms = scanAtms()
             for _, candE in ipairs(remAtms) do
-                if candE.inst ~= atm and isBankAtmPos(candE.pos) then
+                if candE.inst ~= atm and isBankAtmPos(candE.pos) and classifyAtmColor(candE.inst) == "green" and not isPoliceNearPos(candE.pos) then
                     nextBankAtm = candE
                     break
                 end
             end
         end
-        if nextBankAtm then
+        if nextBankAtm and hasInventoryItem("Bomb") then
             atm = nextBankAtm.inst
             atmPos = nextBankAtm.pos
             local tf2 = (atmPos.Z > 3160) and BANK_ATM_1_FRONT or BANK_ATM_2_FRONT
             cfg.toAtmWps = { tf2 }
             cfg.collectWps = { BANK_POS_6_HALL, tf2 }
             setPhase("Next Bank ATM free -> Robbing #2...")
+        elseif nextBankAtm and not hasInventoryItem("Bomb") then
+            setPhase("2nd Bank ATM free -> Buying bomb...")
+            leaveToRoof()
+            if State.AutoSell then
+                sellLootAtDealer()
+            end
+            if buyBombAtDealer(1) and ensureSeatedInCar(10) and not isPoliceNearPos(nextBankAtm.pos) and classifyAtmColor(nextBankAtm.inst) == "green" then
+                local tf2 = (nextBankAtm.pos.Z > 3160) and BANK_ATM_1_FRONT or BANK_ATM_2_FRONT
+                cfg.toAtmWps = { tf2 }
+                cfg.collectWps = { BANK_POS_6_HALL, tf2 }
+                return robCustomRoofRouteAtm(nextBankAtm, cfg)
+            end
+            return anyGotCash
         else
             break
         end
@@ -5008,7 +5024,8 @@ local function robOneAtm(atmEntry)
                 return Workspace:Raycast(rNow.Position + Vector3.new(0, 1.0, 0), dsNow.Position - rNow.Position, seatRp) == nil
             end
 
-            if not canReachCarDirect() then
+            local carStillAtTrailStart = dsNow and dsNow.Parent and (dsNow.Position - outboundTrail[1].pos).Magnitude <= 28
+            if carStillAtTrailStart and not canReachCarDirect() then
                 local startIdx = #outboundTrail
                 local bestClearIdx = nil
                 for idx = 1, #outboundTrail do
