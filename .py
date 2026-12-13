@@ -31,7 +31,7 @@ local State = {
     AutoServerHop = true,
     AutoExecute = true,
     MatchCarSpeed = true,
-    CustomFlySpeed = 160,
+    CustomFlySpeed = 185,
     AntiCrashDamage = true,
     ApplyAntiCrashUI = nil,
     ParkDistance = 26,
@@ -78,7 +78,7 @@ local function loadSavedConfig()
     if type(data.AutoServerHop) == "boolean" then State.AutoServerHop = data.AutoServerHop end
     if type(data.AntiCrashDamage) == "boolean" then State.AntiCrashDamage = data.AntiCrashDamage end
     if type(data.MatchCarSpeed) == "boolean" then State.MatchCarSpeed = data.MatchCarSpeed end
-    if type(data.CustomFlySpeed) == "number" then State.CustomFlySpeed = math.clamp(data.CustomFlySpeed, 60, 160) end
+    if type(data.CustomFlySpeed) == "number" then State.CustomFlySpeed = math.clamp(data.CustomFlySpeed, 60, 220) end
     if type(data.SkipPoliceNear) == "boolean" then State.SkipPoliceNear = data.SkipPoliceNear end
     if type(data.PoliceRange) == "number" then State.PoliceRange = math.clamp(data.PoliceRange, 30, 140) end
     if type(data.HealthDetector) == "boolean" then State.HealthDetector = data.HealthDetector end
@@ -838,12 +838,12 @@ local function getVehicleFlySpeed(veh)
     if State.MatchCarSpeed then
         local maxSpd, cfgName = getVehicleMaxSpeed(veh)
         if maxSpd then
-            local spd = math.clamp(math.floor(maxSpd - 5), 35, 160)
+            local spd = math.clamp(math.floor(maxSpd - 5), 35, 200)
             State.CarStatus = string.format("%s (max %d -> %d)", tostring(cfgName or "Car"), math.floor(maxSpd), spd)
             return spd
         end
     end
-    local spd = math.clamp(State.CustomFlySpeed, 35, 160)
+    local spd = math.clamp(State.CustomFlySpeed, 35, 220)
     State.CarStatus = string.format("Custom speed (%d)", spd)
     return spd
 end
@@ -1138,7 +1138,7 @@ local function groundTap(veh, skyPos, rot, guardRp, velCap)
         return false
     end
 
-    local cap = math.min(velCap or 160, 160)
+    local cap = math.min(velCap or 175, 175)
     local okDown = tweenVehicleSync(veh, CFrame.new(landPos) * rot, 0.28, cap, rp)
     if not okDown then
         return false
@@ -1171,7 +1171,7 @@ local function flyVehicleTo(targetPos, settleSec)
     end
 
     local tpSpeed = getVehicleFlySpeed(veh)
-    local velCap = math.min(tpSpeed, 160)
+    local velCap = math.min(tpSpeed, 220)
     if veh.PrimaryPart.CFrame.UpVector.Y < 0.5 then
         killVehVelocity(veh)
         local lvU = veh.PrimaryPart.CFrame.LookVector
@@ -1254,9 +1254,9 @@ local function flyVehicleTo(targetPos, settleSec)
         local noProgressSteps = 0
 
         local initGround = getSafeGroundY(startPos.X, startPos.Z, startPos.Y)
-        local startClearY = (initGround or startPos.Y) + 55
+        local startClearY = (initGround or startPos.Y) + 42
         if hasWallBetween(startPos, Vector3.new(targetPos.X, startPos.Y, targetPos.Z)) then
-            local risePos = Vector3.new(startPos.X, math.min(maxCruiseY, startClearY + 55), startPos.Z)
+            local risePos = Vector3.new(startPos.X, math.min(maxCruiseY, startClearY + 42), startPos.Z)
             if not hasWallBetween(startPos, risePos) then
                 local riseDur = segDur(math.abs(risePos.Y - startPos.Y), 0.22)
                 if not tweenVehicleSync(veh, CFrame.new(risePos) * rot, riseDur, velCap, rp) then
@@ -1420,7 +1420,7 @@ local function flyVehicleTo(targetPos, settleSec)
                 if safeGroundMid and safeGroundMid > safeFloorY then
                     safeFloorY = safeGroundMid
                 end
-                local desiredY = math.max(targetPos.Y + 40, safeFloorY + 55)
+                local desiredY = math.max(targetPos.Y + 30, safeFloorY + 42)
                 if desiredY < curPos.Y then
                     if flatDist > 22 then
                         targetY = math.max(desiredY, curPos.Y - 12)
@@ -5424,7 +5424,7 @@ SettingsTab:AddToggle({
 SettingsTab:AddSlider({
     Name = "Custom Fly Speed",
     Min = 60,
-    Max = 160,
+    Max = 220,
     Default = State.CustomFlySpeed,
     Increment = 5,
     ValueName = "spd",
