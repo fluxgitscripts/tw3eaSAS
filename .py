@@ -1046,8 +1046,7 @@ local function tweenVehicleSync(veh, targetCF, duration, velCap, guardRp)
     local startT = os.clock()
     local prevPos = startCF.Position
     local prevT = startT
-    local prevVel = Vector3.zero
-    local dur = math.max(0.10, duration)
+    local dur = math.max(0.06, duration)
     while State.Running and State.Enabled do
         if not veh.Parent or not veh.PrimaryPart then return false, "invalid" end
         local hum = getHumanoid()
@@ -1058,8 +1057,7 @@ local function tweenVehicleSync(veh, targetCF, duration, velCap, guardRp)
         end
         local now = os.clock()
         local alpha = math.clamp((now - startT) / dur, 0, 1)
-        local smoothAlpha = alpha * alpha * (3 - 2 * alpha)
-        local nextCF = startCF:Lerp(targetCF, smoothAlpha)
+        local nextCF = startCF:Lerp(targetCF, alpha)
         if guardRp then
             local dy = nextCF.Position.Y - prevPos.Y
             local isDescending = dy < -0.15
@@ -1074,18 +1072,13 @@ local function tweenVehicleSync(veh, targetCF, duration, velCap, guardRp)
                 return false, "blocked"
             end
         end
-        local dt = math.max(now - prevT, 1 / 60)
-        local rawVel = (nextCF.Position - prevPos) / dt
-        if rawVel.Magnitude > velCap then
-            rawVel = rawVel.Unit * velCap
-        end
-        local vel = prevVel:Lerp(rawVel, 0.45)
+        local dt = math.max(now - prevT, 1 / 240)
+        local vel = (nextCF.Position - prevPos) / dt
         if vel.Magnitude > velCap then
             vel = vel.Unit * velCap
         end
         pivotVehicle(veh, nextCF)
         setVehFlyVelocity(veh, vel)
-        prevVel = vel
         pcall(setVehBeingTowed, veh, true)
         pcall(setVehParkingBrake, veh, true)
         lastSafeCF = nextCF
@@ -1193,7 +1186,7 @@ local function flyVehicleTo(targetPos, settleSec)
     local horizDist = Vector2.new(targetPos.X - startPos.X, targetPos.Z - startPos.Z).Magnitude
 
     local function segDur(dist, minD)
-        return math.max(minD or 0.22, dist / tpSpeed)
+        return math.max(minD or 0.14, dist / tpSpeed)
     end
 
     local function restoreAntiCrash()
