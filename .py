@@ -2946,6 +2946,7 @@ local function exitVehicle()
     pulseAntiFall(5.5)
     if veh then
         killVehVelocity(veh)
+        setVehParkingBrake(veh, false)
     end
     if hum and hum.SeatPart then
         hum.Sit = false
