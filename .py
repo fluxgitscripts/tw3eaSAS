@@ -108,27 +108,60 @@ end
 
 local function clickScreenOnce()
     task.spawn(function()
-        if not game:IsLoaded() then
-            game.Loaded:Wait()
+        repeat task.wait(0.1) until game:IsLoaded()
+        local producer = nil
+        local tLoad = os.clock() + 20
+        repeat
+            local okP, resP = pcall(function()
+                return require(LocalPlayer.PlayerScripts.Code.producer).producer
+            end)
+            if okP and resP then
+                producer = resP
+                local okS, st = pcall(function() return producer:getState() end)
+                if okS and st and st.playerData and st.playerData.isLoaded then
+                    break
+                end
+            end
+            task.wait(0.15)
+        until os.clock() >= tLoad
+
+        if producer then
+            local tScreen = os.clock() + 8
+            while os.clock() < tScreen do
+                local okS, st = pcall(function() return producer:getState() end)
+                if okS and st and st.startScreen then
+                    if st.startScreen.showStartScreen == true or st.startScreen.showTeleportScreen == true then
+                        break
+                    end
+                else
+                    break
+                end
+                task.wait(0.15)
+            end
         end
-        task.wait(0.8)
+
+        task.wait(0.25)
         local cam = Workspace.CurrentCamera
         if not cam then return end
         local x = cam.ViewportSize.X * 0.5
         local y = cam.ViewportSize.Y * 0.9
         local holdTime = 0.05
-        local ok = pcall(function()
+
+        local okM = pcall(function()
             local vim = game:GetService("VirtualInputManager")
-            if UserInputService.TouchEnabled then
-                vim:SendTouchEvent(0, 0, x, y)
-                task.wait(holdTime)
-                vim:SendTouchEvent(0, 2, x, y)
-            end
             vim:SendMouseButtonEvent(x, y, 0, true, game, 0)
             task.wait(holdTime)
             vim:SendMouseButtonEvent(x, y, 0, false, game, 0)
         end)
-        if not ok then
+        if UserInputService.TouchEnabled then
+            pcall(function()
+                local vim = game:GetService("VirtualInputManager")
+                vim:SendTouchEvent(0, 0, x, y)
+                task.wait(holdTime)
+                vim:SendTouchEvent(0, 2, x, y)
+            end)
+        end
+        if not okM then
             pcall(function()
                 if mousemoveabs and mouse1press and mouse1release then
                     mousemoveabs(x, y)
