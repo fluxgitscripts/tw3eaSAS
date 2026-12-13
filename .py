@@ -1245,7 +1245,7 @@ local function flyVehicleTo(targetPos, settleSec)
     else
         local curPos = startPos
         local airElapsed = 0
-        local maxCruiseY = math.max(startPos.Y, targetPos.Y) + 280
+        local maxCruiseY = math.max(startPos.Y, targetPos.Y) + 360
         local holdHighSteps = 0
         local safety = 0
         local cornerLockCount = 0
@@ -1254,9 +1254,9 @@ local function flyVehicleTo(targetPos, settleSec)
         local noProgressSteps = 0
 
         local initGround = getSafeGroundY(startPos.X, startPos.Z, startPos.Y)
-        local startClearY = (initGround or startPos.Y) + 28
+        local startClearY = (initGround or startPos.Y) + 55
         if hasWallBetween(startPos, Vector3.new(targetPos.X, startPos.Y, targetPos.Z)) then
-            local risePos = Vector3.new(startPos.X, math.min(maxCruiseY, startClearY + 42), startPos.Z)
+            local risePos = Vector3.new(startPos.X, math.min(maxCruiseY, startClearY + 55), startPos.Z)
             if not hasWallBetween(startPos, risePos) then
                 local riseDur = segDur(math.abs(risePos.Y - startPos.Y), 0.22)
                 if not tweenVehicleSync(veh, CFrame.new(risePos) * rot, riseDur, velCap, rp) then
@@ -1420,7 +1420,7 @@ local function flyVehicleTo(targetPos, settleSec)
                 if safeGroundMid and safeGroundMid > safeFloorY then
                     safeFloorY = safeGroundMid
                 end
-                local desiredY = math.max(targetPos.Y + 14, safeFloorY + 24)
+                local desiredY = math.max(targetPos.Y + 40, safeFloorY + 55)
                 if desiredY < curPos.Y then
                     if flatDist > 22 then
                         targetY = math.max(desiredY, curPos.Y - 12)
