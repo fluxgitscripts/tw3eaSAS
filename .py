@@ -860,6 +860,19 @@ local function ensureSeatedInCar(timeoutSec)
         State.EscapingToCar = prevEscaping
         return res
     end
+    local function waitSeatedSettle(veh)
+        pcall(function()
+            if veh:GetAttribute("ParkingBrake") ~= true then
+                veh:SetAttribute("ParkingBrake", true)
+            end
+        end)
+        killVehVelocity(veh)
+        local tSitEnd = os.clock() + 1.0
+        while State.Running and State.Enabled and os.clock() < tSitEnd do
+            killVehVelocity(veh)
+            task.wait(0.05)
+        end
+    end
     local triedEntering = false
     local deadline = os.clock() + math.max(timeoutSec or 22, 22)
     while State.Running and State.Enabled and os.clock() < deadline do
@@ -883,17 +896,7 @@ local function ensureSeatedInCar(timeoutSec)
         end
         if hum.SeatPart == ds and ds.Occupant == hum then
             if triedEntering then
-                pcall(function()
-                    if veh:GetAttribute("ParkingBrake") ~= true then
-                        veh:SetAttribute("ParkingBrake", true)
-                    end
-                end)
-                killVehVelocity(veh)
-                local tSitEnd = os.clock() + 1.0
-                while State.Running and State.Enabled and os.clock() < tSitEnd do
-                    killVehVelocity(veh)
-                    task.wait(0.05)
-                end
+                waitSeatedSettle(veh)
             end
             getVehicleFlySpeed(veh)
             return finishSeat(veh)
@@ -983,7 +986,7 @@ local function ensureSeatedInCar(timeoutSec)
             RunService.Heartbeat:Wait()
         end
         if seatedConfirmed then
-            task.wait(0.15)
+            waitSeatedSettle(veh)
             if hum.SeatPart == ds and ds.Occupant == hum then
                 getVehicleFlySpeed(veh)
                 return finishSeat(veh)
